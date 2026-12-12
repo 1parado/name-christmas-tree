@@ -358,17 +358,36 @@ const GIFT_VERT = /* glsl */ `
   attribute vec3 aOffset;
   attribute vec3 aHalf;
   attribute vec3 aColor;
+  attribute float aLid;
+  uniform float uOpen;
+  uniform float uLift;
+  uniform float uLidY;
   varying vec3 vColor;
   varying vec3 vLocal;
   varying vec3 vHalf;
   varying vec3 vN;
   varying vec3 vView;
+  varying float vLid;
   void main() {
     vColor = aColor;
     vLocal = position;
     vHalf = aHalf;
-    vN = normalize(mat3(modelMatrix) * normal);
-    vec4 w = modelMatrix * vec4(position + aOffset, 1.0);
+    vLid = aLid;
+    vec3 p = position + aOffset;
+    vec3 n = normal;
+    if (aLid > 0.5) {
+      // 盒盖连同蝴蝶结绕自身中心掀开，再整体抬起
+      float a = uOpen * 0.5;
+      float c = cos(a);
+      float s = sin(a);
+      vec3 pivot = vec3(0.0, uLidY, 0.0);
+      vec3 q = p - pivot;
+      p = pivot + vec3(q.x * c - q.y * s, q.x * s + q.y * c, q.z);
+      p.y += uOpen * uLift;
+      n = vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
+    }
+    vN = normalize(mat3(modelMatrix) * n);
+    vec4 w = modelMatrix * vec4(p, 1.0);
     vView = cameraPosition - w.xyz;
     gl_Position = projectionMatrix * viewMatrix * w;
   }
@@ -377,11 +396,13 @@ const GIFT_VERT = /* glsl */ `
 const GIFT_FRAG = /* glsl */ `
   uniform float uK;
   uniform float uFade;
+  uniform float uOpen;
   varying vec3 vColor;
   varying vec3 vLocal;
   varying vec3 vHalf;
   varying vec3 vN;
   varying vec3 vView;
+  varying float vLid;
   void main() {
     // 盒面上离棱边越近越亮：三个分量里第二大的那个接近 1 就是棱
     vec3 q = abs(vLocal) / vHalf;
@@ -392,6 +413,9 @@ const GIFT_FRAG = /* glsl */ `
     float lit = 0.55 + 0.45 * clamp(dot(n, normalize(vec3(0.35, 0.5, 0.8))), 0.0, 1.0);
     float rim = pow(clamp(1.0 - abs(dot(n, normalize(vView))), 0.0, 1.0), 2.0);
     vec3 col = vColor * (lit * 0.5 + edge * 0.55 + rim * 0.3);
+    // 盒盖掀开后，朝上的盒口透出暖光
+    float mouth = (1.0 - vLid) * step(0.9, vLocal.y / vHalf.y) * smoothstep(0.5, 1.0, n.y);
+    col = mix(col, vec3(1.0, 0.86, 0.5) * 1.5, mouth * uOpen);
     gl_FragColor = vec4(col, 0.94 * uK * uFade);
   }
 `;
@@ -403,28 +427,66 @@ const GIFT_STYLES = [
   { body: [0.16, 0.36, 0.8], ribbon: [1.0, 0.9, 0.78] },
 ];
 
+// 每个礼物里藏的一张纸条，地面五个、树上八个各不相同
+const GIFT_NOTES = [
+  '愿你圣诞快乐，平安喜乐。',
+  '愿这个冬天，有人陪你一起看雪。',
+  '愿你新的一年，万事胜意。',
+  '愿你被温柔以待，也被爱意包围。',
+  '愿你的心愿，都能如约而至。',
+  '愿你眼里有光，心中有爱。',
+  '愿你岁岁常欢愉，年年皆胜意。',
+  '愿你把每个平凡的日子，都过成节日。',
+  '愿你有人可依，有梦可追。',
+  '愿你平安健康，笑容常在。',
+  '愿你收到的每份礼物，都恰逢其时。',
+  '愿今年的遗憾，都是明年惊喜的铺垫。',
+  '愿星光和灯火，都为你亮起。',
+];
+
+const lidHeight = (h) => Math.min(0.1, h * 0.3);
+
 // 礼物：盒身 + 盒盖 + 十字丝带 + 蝴蝶结，合成一个网格，棱边由着色器按局部坐标勾出
 function giftGeometry(w, h, d, body, ribbon) {
-  const lidH = Math.min(0.1, h * 0.3);
+  const lidH = lidHeight(h);
   const rw = Math.max(0.032, Math.min(w, d) * 0.17);
   const parts = [];
-  const box = (bw, bh, bd, x, y, z, color) =>
-    parts.push({ geo: new THREE.BoxGeometry(bw, bh, bd), half: [bw / 2, bh / 2, bd / 2], off: [x, y, z], color });
+  const box = (bw, bh, bd, x, y, z, color, lid = 0) =>
+    parts.push({
+      geo: new THREE.BoxGeometry(bw, bh, bd),
+      half: [bw / 2, bh / 2, bd / 2],
+      off: [x, y, z],
+      color,
+      lid,
+    });
   box(w, h - lidH, d, 0, (h - lidH) / 2, 0, body);
-  box(w + 0.045, lidH, d + 0.045, 0, h - lidH / 2, 0, body);
-  box(rw, h + 0.016, d + 0.06, 0, h / 2 + 0.008, 0, ribbon);
-  box(w + 0.06, h + 0.016, rw, 0, h / 2 + 0.008, 0, ribbon);
+  box(w + 0.045, lidH, d + 0.045, 0, h - lidH / 2, 0, body, 1);
+  // 十字丝带按盒身和盒盖各一段，掀开盒盖时上半截跟着走
+  for (const [bw, bd] of [
+    [rw, d + 0.06],
+    [w + 0.06, rw],
+  ]) {
+    box(bw, h - lidH, bd, 0, (h - lidH) / 2, 0, ribbon);
+    box(bw, lidH + 0.016, bd, 0, h - lidH / 2 + 0.008, 0, ribbon, 1);
+  }
   for (const dir of [-1, 1]) {
     const loop = new THREE.TorusGeometry(rw * 1.2, rw * 0.34, 8, 20);
     loop.scale(1.3, 0.85, 1);
     loop.rotateZ(dir * 0.55);
-    parts.push({ geo: loop, half: [99, 99, 99], off: [dir * rw * 1.3, h + rw * 0.78, 0], color: ribbon });
+    parts.push({
+      geo: loop,
+      half: [99, 99, 99],
+      off: [dir * rw * 1.3, h + rw * 0.78, 0],
+      color: ribbon,
+      lid: 1,
+    });
   }
   parts.push({
     geo: new THREE.SphereGeometry(rw * 0.52, 10, 8),
     half: [99, 99, 99],
     off: [0, h + rw * 0.32, 0],
     color: ribbon,
+    lid: 1,
   });
 
   let count = 0;
@@ -438,6 +500,7 @@ function giftGeometry(w, h, d, body, ribbon) {
   const offset = new Float32Array(count * 3);
   const half = new Float32Array(count * 3);
   const color = new Float32Array(count * 3);
+  const lid = new Float32Array(count);
   const index = new Uint16Array(indexCount);
   let vo = 0;
   let io = 0;
@@ -456,6 +519,7 @@ function giftGeometry(w, h, d, body, ribbon) {
       offset.set(p.off, k);
       half.set(p.half, k);
       color.set(p.color, k);
+      lid[vo + i] = p.lid;
     }
     for (let i = 0; i < idx.count; i++) index[io + i] = idx.getX(i) + vo;
     vo += pos.count;
@@ -468,6 +532,7 @@ function giftGeometry(w, h, d, body, ribbon) {
   g.setAttribute('aOffset', new THREE.BufferAttribute(offset, 3));
   g.setAttribute('aHalf', new THREE.BufferAttribute(half, 3));
   g.setAttribute('aColor', new THREE.BufferAttribute(color, 3));
+  g.setAttribute('aLid', new THREE.BufferAttribute(lid, 1));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
@@ -606,6 +671,7 @@ export class HoloTree {
     this._lit = 0;
     this._orderPos = 0;
     this._v = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
 
     this._buildGlyphs();
     this._buildStarlight();
@@ -613,6 +679,7 @@ export class HoloTree {
     this._buildStar();
     this._buildGifts();
     this._buildHangingGifts();
+    this.gifts = [...this.giftItems, ...this.hangItems];
     this._buildProjector();
     this._buildBursts();
     this._buildMirror();
@@ -898,14 +965,39 @@ export class HoloTree {
   }
 
   // 礼物是实体：先画并写入深度，全息字形在它前面的部分才会盖住它
-  _giftMaterial() {
+  _giftMaterial(h, lift) {
     return new THREE.ShaderMaterial({
-      uniforms: { uFade: this.uniforms.uFade, uK: { value: 0 } },
+      uniforms: {
+        uFade: this.uniforms.uFade,
+        uK: { value: 0 },
+        uOpen: { value: 0 },
+        uLift: { value: lift },
+        uLidY: { value: h - lidHeight(h) / 2 },
+      },
       vertexShader: GIFT_VERT,
       fragmentShader: GIFT_FRAG,
       transparent: true,
       depthWrite: true,
     });
+  }
+
+  // 掀开盒盖后从盒口冒出来的一团光，用现成的光晕贴图，着色器跟别的光晕共用
+  _giftHalo(size) {
+    const s = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.textures.glow,
+        color: 0xffd58a,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    s.scale.setScalar(size);
+    s.visible = false;
+    s.renderOrder = 2;
+    return s;
   }
 
   _buildGifts() {
@@ -918,7 +1010,7 @@ export class HoloTree {
       const h = lerp(0.22, 0.4, rng());
       const d = lerp(0.3, 0.48, rng());
       const st = GIFT_STYLES[i % GIFT_STYLES.length];
-      const mat = this._giftMaterial();
+      const mat = this._giftMaterial(h, h * 0.45 + 0.1);
       const mesh = new THREE.Mesh(giftGeometry(w, h, d, st.body, st.ribbon), mat);
       // 摆在光锥两侧：正中间留给光锥和底部的祝福语
       const side = i % 2 ? 1 : -1;
@@ -945,8 +1037,23 @@ export class HoloTree {
       glow.position.set(mesh.position.x, 0.03, mesh.position.z);
       glow.scale.setScalar(Math.max(w, d) * 3.4);
       glow.renderOrder = 1;
-      this.group.add(glow, mesh);
-      this.giftItems.push({ mesh, mat, glow, delay: 0.1 + i * 0.1 });
+      const halo = this._giftHalo(Math.max(w, d) * 2.8);
+      halo.position.set(mesh.position.x, h * 0.9, mesh.position.z);
+      this.group.add(glow, mesh, halo);
+      this.giftItems.push({
+        mesh,
+        mat,
+        glow,
+        halo,
+        delay: 0.1 + i * 0.1,
+        center: new THREE.Vector3(mesh.position.x, h * 0.5, mesh.position.z),
+        radius: Math.max(w, d) * 0.6,
+        top: h,
+        k: 0,
+        open: 0,
+        openK: 0,
+        note: GIFT_NOTES[i % GIFT_NOTES.length],
+      });
     }
   }
 
@@ -973,7 +1080,7 @@ export class HoloTree {
         const d = s * lerp(0.9, 1.2, rng());
         const drop = lerp(0.16, 0.34, rng()) * scale + 0.05;
         const st = GIFT_STYLES[(this.hangItems.length + 1) % GIFT_STYLES.length];
-        const mat = this._giftMaterial();
+        const mat = this._giftMaterial(h, h * 0.5 + 0.06);
         const mesh = new THREE.Mesh(giftGeometry(w, h, d, st.body, st.ribbon), mat);
         mesh.position.y = -drop - h;
         mesh.rotation.y = rng() * TAU;
@@ -988,12 +1095,28 @@ export class HoloTree {
         });
         const line = new THREE.Line(stringGeo, lineMat);
         line.scale.y = drop + 0.02;
+        const halo = this._giftHalo(Math.max(w, d) * 3.4);
+        halo.position.set(0, -drop - h * 0.9, 0);
         const g = new THREE.Group();
         g.position.set(Math.cos(a) * R, rowY(j) - 0.05, Math.sin(a) * R);
-        g.add(line, mesh);
+        g.add(line, mesh, halo);
         g.scale.setScalar(0.0001);
         this.group.add(g);
-        this.hangItems.push({ g, mat, lineMat, phase: rng() * TAU, delay: 0.05 + rng() * 0.5 });
+        this.hangItems.push({
+          g,
+          mat,
+          lineMat,
+          halo,
+          phase: rng() * TAU,
+          delay: 0.05 + rng() * 0.5,
+          center: new THREE.Vector3(g.position.x, g.position.y - drop - h * 0.5, g.position.z),
+          radius: Math.max(w, d) * 0.8,
+          top: h,
+          k: 0,
+          open: 0,
+          openK: 0,
+          note: GIFT_NOTES[(this.hangItems.length + this.giftItems.length) % GIFT_NOTES.length],
+        });
       }
     }
   }
@@ -1187,6 +1310,56 @@ export class HoloTree {
     this._spawn(0, STAR_Y, 0, c, 40, 1.2, 0.9);
   }
 
+  // 屏幕上离指针最近的礼物。礼物在画面里很小，判定半径给得宽一些
+  pickGift(x, y, camera, size) {
+    const a = this._v;
+    const b = this._v2;
+    let best = null;
+    let bestD = Infinity;
+    for (const it of this.gifts) {
+      if (it.k < 0.6) continue;
+      a.copy(it.center).applyMatrix4(this.group.matrixWorld);
+      b.copy(a).addScaledVector(camera.up, it.radius).project(camera);
+      a.project(camera);
+      const sx = (a.x * 0.5 + 0.5) * size.w;
+      const sy = (-a.y * 0.5 + 0.5) * size.h;
+      const r = Math.max(26, Math.hypot((b.x - a.x) * 0.5 * size.w, (b.y - a.y) * 0.5 * size.h) * 1.3);
+      const d = Math.hypot(sx - x, sy - y);
+      if (d < r && d < bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    return best;
+  }
+
+  // 同一时间只开一个礼物，返回这次是打开还是合上
+  toggleGift(it) {
+    const opening = it.open === 0;
+    for (const g of this.gifts) g.open = 0;
+    if (opening) {
+      it.open = 1;
+      this._spawn(it.center.x, it.center.y + it.top * 0.5, it.center.z, this.uniforms.uStarCol.value, 18, 1.2, 0.85);
+    }
+    return opening;
+  }
+
+  closeGifts() {
+    for (const g of this.gifts) g.open = 0;
+  }
+
+  // 礼物在屏幕上的位置和半径，纸条跟着它走
+  giftScreen(it, camera, size) {
+    const a = this._v.copy(it.center).applyMatrix4(this.group.matrixWorld);
+    const b = this._v2.copy(a).addScaledVector(camera.up, it.radius).project(camera);
+    a.project(camera);
+    return {
+      x: (a.x * 0.5 + 0.5) * size.w,
+      y: (-a.y * 0.5 + 0.5) * size.h,
+      r: Math.hypot((b.x - a.x) * 0.5 * size.w, (b.y - a.y) * 0.5 * size.h),
+    };
+  }
+
   setPointScale(v, pr = 1) {
     this.uniforms.uScale.value = v;
     this.uniforms.uPr.value = pr;
@@ -1241,17 +1414,29 @@ export class HoloTree {
     const gt = done ? ft : -1;
     for (const it of this.giftItems) {
       const k = seg(gt, 0.15 + it.delay, 0.65 + it.delay);
+      it.k = k;
       it.mesh.scale.setScalar(Math.max(0.0001, easeOutCubic(k) * f));
       it.mat.uniforms.uK.value = k;
       it.glow.material.opacity = 0.18 * k * f;
     }
     for (const it of this.hangItems) {
       const k = seg(gt, 0.1 + it.delay, 0.6 + it.delay);
+      it.k = k;
       it.g.scale.setScalar(Math.max(0.0001, easeOutCubic(k) * f));
       it.mat.uniforms.uK.value = k;
       it.lineMat.opacity = 0.5 * k * f;
       it.g.rotation.z = Math.sin(time * 1.15 + it.phase) * 0.16;
       it.g.rotation.x = Math.cos(time * 0.9 + it.phase * 1.7) * 0.12;
+    }
+    // 掀开的盒盖：约 0.2 秒到位，点下去立刻有反应
+    for (const it of this.gifts) {
+      if (it.openK !== it.open) {
+        it.openK += (it.open - it.openK) * (1 - Math.exp(-dt * 18));
+        if (Math.abs(it.open - it.openK) < 0.004) it.openK = it.open;
+      }
+      it.mat.uniforms.uOpen.value = it.openK;
+      it.halo.visible = it.openK > 0.01;
+      it.halo.material.opacity = 0.8 * it.openK * f;
     }
 
     // 主题切换：颜色平滑过渡

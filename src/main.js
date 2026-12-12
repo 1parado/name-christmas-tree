@@ -18,6 +18,8 @@ const hint = $('hint');
 const themeBox = $('themes');
 const againBtn = $('againBtn');
 const saveBtn = $('saveBtn');
+const note = $('note');
+const noteCard = $('noteCard');
 
 const stage = new Stage(canvas);
 const glass = new LiquidGlass(stage.glassPass);
@@ -41,6 +43,12 @@ let lastTouch = 0;
 let autoK = -1;
 let resultAt = 0;
 let sceneShown = false;
+let openGift = null;
+let pressGift = null;
+let pressX = 0;
+let pressY = 0;
+let noteW = 0;
+let noteH = 0;
 
 const finePointer = window.matchMedia('(pointer: fine)').matches;
 
@@ -112,6 +120,31 @@ function leave() {
   phase = 'leave';
   phaseStart = time;
   result.classList.remove('is-shown');
+  canvas.classList.remove('is-gift');
+  hideNote();
+}
+
+function hideNote() {
+  if (openGift && tree) tree.closeGifts();
+  openGift = null;
+  note.classList.remove('is-shown');
+}
+
+function showNote(it) {
+  noteCard.textContent = it.note;
+  noteW = noteCard.offsetWidth;
+  noteH = noteCard.offsetHeight;
+  note.classList.add('is-shown');
+}
+
+function openGiftAt(it) {
+  if (tree.toggleGift(it)) {
+    openGift = it;
+    showNote(it);
+    chime(0.45);
+  } else {
+    hideNote();
+  }
 }
 
 function save() {
@@ -210,13 +243,23 @@ function frame(now) {
     if (!dragging) {
       spin += spinVel * frameDt;
       spinVel *= Math.exp(-frameDt * 3.2);
-      if (phase !== 'leave' && t > 3.3) spin += 0.2 * frameDt;
+      if (!openGift && phase !== 'leave' && t > 3.3) spin += 0.2 * frameDt;
     }
     tree.group.rotation.y = spin;
     tree.update(time);
   }
 
   stage.update(time);
+  if (openGift) {
+    if (!noteW) {
+      noteW = noteCard.offsetWidth;
+      noteH = noteCard.offsetHeight;
+    }
+    const p = tree.giftScreen(openGift, stage.camera, stage.size);
+    const x = clamp(p.x - noteW / 2, 10, Math.max(10, stage.size.w - noteW - 10));
+    const y = clamp(p.y - p.r - 22 - noteH, 10, Math.max(10, stage.size.h - noteH - 10));
+    note.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
   glass.setRect(capsule.getBoundingClientRect());
   glass.update(frameDt, time, stage.size, stage.project(baseWorld));
   stage.render();
@@ -230,6 +273,7 @@ function frame(now) {
 function layout() {
   stage.reserve = result.getBoundingClientRect().height + 16;
   stage.resize();
+  noteW = 0;
 }
 
 form.addEventListener('submit', submit);
@@ -243,6 +287,7 @@ window.addEventListener('pointerdown', unlock, { once: true });
 window.addEventListener('keydown', unlock, { once: true });
 againBtn.addEventListener('click', leave);
 saveBtn.addEventListener('click', save);
+note.addEventListener('click', hideNote);
 window.addEventListener('resize', layout);
 window.addEventListener('pointermove', (e) => glass.setPointer(e.clientX, e.clientY));
 
@@ -267,16 +312,39 @@ for (const [key, th] of Object.entries(THEMES)) {
 canvas.addEventListener('pointerdown', (e) => {
   if (phase === 'input' || phase === 'leave') return;
   unlock();
+  canvas.setPointerCapture(e.pointerId);
+  // 先看是不是按在礼物上：是的话不进入拖拽，抬手才算点开
+  const g = phase === 'result' ? tree.pickGift(e.clientX, e.clientY, stage.camera, stage.size) : null;
+  if (g) {
+    pressGift = g;
+    pressX = e.clientX;
+    pressY = e.clientY;
+    return;
+  }
   dragging = true;
   lastX = e.clientX;
   spinVel = 0;
-  canvas.setPointerCapture(e.pointerId);
   canvas.classList.add('is-dragging');
   brush(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointermove', (e) => {
   brush(e.clientX, e.clientY);
-  if (!dragging) return;
+  if (pressGift) {
+    // 按在礼物上又拖开了，就当作在转树
+    if (Math.hypot(e.clientX - pressX, e.clientY - pressY) > 8) {
+      pressGift = null;
+      dragging = true;
+      lastX = e.clientX;
+      spinVel = 0;
+      canvas.classList.add('is-dragging');
+    }
+    return;
+  }
+  if (!dragging) {
+    const g = phase === 'result' ? tree.pickGift(e.clientX, e.clientY, stage.camera, stage.size) : null;
+    canvas.classList.toggle('is-gift', !!g);
+    return;
+  }
   const dx = e.clientX - lastX;
   lastX = e.clientX;
   spin += dx * 0.008;
@@ -286,8 +354,18 @@ const endDrag = () => {
   dragging = false;
   canvas.classList.remove('is-dragging');
 };
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerup', () => {
+  if (pressGift) {
+    const it = pressGift;
+    pressGift = null;
+    openGiftAt(it);
+  }
+  endDrag();
+});
+canvas.addEventListener('pointercancel', () => {
+  pressGift = null;
+  endDrag();
+});
 canvas.addEventListener(
   'wheel',
   (e) => {

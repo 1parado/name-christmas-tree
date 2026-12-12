@@ -326,3 +326,56 @@ body {
   background: rgba(255, 255, 255, 0.2);
   border-color: rgba(255, 255, 255, 0.5);
 }
+
+.tip {
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: rgba(255, 255, 255, 0.66);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7);
+}
+
+/* 拆开礼物后弹出的祝福纸条：外层只管跟着礼物走，弹出的动效放在内层 */
+.note {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear 0.2s;
+}
+
+.note.is-shown {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.note-card {
+  max-width: min(260px, 76vw);
+  margin: 0;
+  padding: 13px 18px 14px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #fffaf0, #f7e4bc);
+  color: #4b2e12;
+  font-size: 16px;
+  line-height: 1.65;
+  letter-spacing: 0.04em;
+  text-align: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 26px rgba(255, 196, 120, 0.38);
+  opacity: 0;
+  transform: translateY(10px) scale(0.9);
+  transform-origin: 50% 100%;
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+
+.note.is-shown .note-card {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#stage.is-gift {
+  cursor: pointer;
+}
