@@ -600,7 +600,7 @@ export class HoloTree {
     };
     this.time = 0;
     this.fade = 1;
-    this.readyAt = 5.7;
+    this.readyAt = 3.3;
     this.finaleAt = Infinity;
     this._clock = 0;
     this._lit = 0;
@@ -1200,10 +1200,10 @@ export class HoloTree {
     this._clock = time;
     u.uTime.value = time;
     u.uFade.value = f;
-    u.uReveal.value = seg(t, 1.2, 2.7);
-    u.uHolo.value = easeInOutCubic(seg(t, 3.2, 4.3));
-    u.uCurl.value = easeInOutCubic(seg(t, 3.4, 5.0));
-    const sweep = seg(t, 3.1, 4.7);
+    u.uReveal.value = seg(t, 0.1, 1.3);
+    u.uHolo.value = easeInOutCubic(seg(t, 1.3, 2.2));
+    u.uCurl.value = easeInOutCubic(seg(t, 1.5, 2.9));
+    const sweep = seg(t, 1.25, 2.5);
     u.uScanY.value = lerp(-0.3, TOP_Y + 0.5, sweep);
     u.uScanK.value = Math.sin(Math.PI * sweep);
 
@@ -1214,7 +1214,7 @@ export class HoloTree {
     const p = this.progress;
     u.uGlow.value = done ? 1 + boom * 0.35 : 0.74 + 0.26 * p;
 
-    const pk = seg(t, 1.0, 1.6) * f;
+    const pk = seg(t, 0.05, 0.5) * f;
     this.floorGlow.material.opacity = 0.5 * pk;
     this.rings.forEach((m, i) => {
       m.material.opacity = (i === 0 ? 0.9 : 0.45) * pk;
@@ -1222,9 +1222,9 @@ export class HoloTree {
     this.beamMat.uniforms.uK.value = pk * (0.55 + 0.45 * u.uHolo.value);
     this.dustMat.uniforms.uK.value = pk;
 
-    this.ornMat.uniforms.uPop.value = seg(t, 4.9, 5.6);
+    this.ornMat.uniforms.uPop.value = seg(t, 2.7, 3.2);
 
-    const sk = seg(t, 4.5, 5.1);
+    const sk = seg(t, 2.4, 3.0);
     const starOn = done ? 0.55 + 0.45 * easeOutCubic(seg(ft, 0, 0.35)) : 0.18 + 0.42 * p;
     this.star.scale.setScalar(Math.max(0.0001, easeOutCubic(sk) * f * (1 + boom * 0.35)));
     this.starMat.uniforms.uOn.value = sk * starOn * f;

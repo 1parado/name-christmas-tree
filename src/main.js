@@ -57,6 +57,27 @@ const fontsReady = (name) =>
     document.fonts.load('400 40px "Great Vibes"', 'Merry Christmas'),
   ]).catch(() => {});
 
+// 趁用户还在输入名字，先把树的着色器编译掉，免得第一次提交时卡住半秒
+function prewarm() {
+  const warm = new HoloTree({ name: '暖', textures, theme: 'classic' });
+  warm.setPointScale(stage.pointScale, stage.size.pr);
+  const parts = [...warm.group.children];
+  // 合成器画在离屏缓冲里，着色器变体跟着缓冲走，这里也得挂一个离屏目标再编译
+  const target = new THREE.WebGLRenderTarget(4, 4);
+  let i = 0;
+  const step = () => {
+    const part = parts[i++];
+    stage.scene.add(part);
+    stage.renderer.setRenderTarget(target);
+    stage.renderer.compile(stage.scene, stage.camera);
+    stage.renderer.setRenderTarget(null);
+    stage.scene.remove(part);
+    if (i < parts.length) requestAnimationFrame(step);
+    else target.dispose();
+  };
+  requestAnimationFrame(step);
+}
+
 async function submit(event) {
   event.preventDefault();
   if (phase !== 'input') return;
@@ -141,7 +162,7 @@ function frame(now) {
 
   if (tree && (phase === 'show' || phase === 'light' || phase === 'result')) {
     tree.time = t;
-    stage.view.mix = easeInOutCubic(seg(t, 0.1, 2.0));
+    stage.view.mix = easeInOutCubic(seg(t, 0.05, 1.5));
     if (phase === 'show' && t > tree.readyAt) {
       phase = 'light';
       lastTouch = time;
@@ -188,7 +209,7 @@ function frame(now) {
     if (!dragging) {
       spin += spinVel * frameDt;
       spinVel *= Math.exp(-frameDt * 3.2);
-      if (phase !== 'leave' && t > 4.4) spin += 0.2 * frameDt;
+      if (phase !== 'leave' && t > 3.3) spin += 0.2 * frameDt;
     }
     tree.group.rotation.y = spin;
     tree.update(time);
@@ -208,6 +229,9 @@ function layout() {
 
 form.addEventListener('submit', submit);
 input.addEventListener('input', syncCapsuleWidth);
+// 浏览器只让在用户手势里创建音频，第一次按键就建好，提交那一刻就不会卡
+window.addEventListener('pointerdown', unlock, { once: true });
+window.addEventListener('keydown', unlock, { once: true });
 againBtn.addEventListener('click', leave);
 saveBtn.addEventListener('click', save);
 window.addEventListener('resize', layout);
@@ -274,3 +298,4 @@ fontsReady('名字圣诞树 Merry Christmas ABC').then(layout);
 document.fonts.ready.then(layout);
 if (finePointer) input.focus();
 requestAnimationFrame(frame);
+setTimeout(prewarm, 400);
