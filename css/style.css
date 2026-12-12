@@ -80,15 +80,6 @@ body {
   pointer-events: none;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* 输入胶囊本身是透明的，玻璃质感由 WebGL 着色器画在它背后 */
 .entry {
   pointer-events: auto;

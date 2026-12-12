@@ -8,9 +8,10 @@ import { clamp, seg, easeInOutCubic } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
-const form = $('entry');
+const entry = $('entry');
 const capsule = $('capsule');
 const input = $('nameInput');
+const lightBtn = $('lightBtn');
 const measure = $('measure');
 const result = $('result');
 const greetName = $('greetName');
@@ -87,8 +88,7 @@ function prewarm() {
   requestAnimationFrame(step);
 }
 
-async function submit(event) {
-  event.preventDefault();
+async function submit() {
   if (phase !== 'input') return;
   const name = input.value.trim().slice(0, 12);
   if (!name) {
@@ -100,7 +100,7 @@ async function submit(event) {
   }
   unlock();
   start();
-  form.classList.add('is-hidden');
+  entry.classList.add('is-hidden');
   input.blur();
   await fontsReady(name);
   if (phase !== 'input') return;
@@ -233,7 +233,7 @@ function frame(now) {
       phaseStart = time;
       input.value = '';
       syncCapsuleWidth();
-      form.classList.remove('is-hidden');
+      entry.classList.remove('is-hidden');
       glass.show();
       if (finePointer) input.focus();
     }
@@ -276,7 +276,12 @@ function layout() {
   noteW = 0;
 }
 
-form.addEventListener('submit', submit);
+lightBtn.addEventListener('click', submit);
+input.addEventListener('keydown', (e) => {
+  // 输入法选字时的回车只是上屏，不算提交
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+  submit();
+});
 input.addEventListener('input', () => {
   syncCapsuleWidth();
   // 边打字边把用到的字形下载好，提交时就不用等字体
