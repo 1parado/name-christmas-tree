@@ -40,6 +40,7 @@ let theme = 'classic';
 let lastTouch = 0;
 let autoK = -1;
 let resultAt = 0;
+let sceneShown = false;
 
 const finePointer = window.matchMedia('(pointer: fine)').matches;
 
@@ -59,7 +60,7 @@ const fontsReady = (name) =>
 
 // 趁用户还在输入名字，先把树的着色器编译掉，免得第一次提交时卡住半秒
 function prewarm() {
-  const warm = new HoloTree({ name: '暖', textures, theme: 'classic' });
+  const warm = new HoloTree({ name: 'A', textures, theme: 'classic' });
   warm.setPointScale(stage.pointScale, stage.size.pr);
   const parts = [...warm.group.children];
   // 合成器画在离屏缓冲里，着色器变体跟着缓冲走，这里也得挂一个离屏目标再编译
@@ -219,6 +220,10 @@ function frame(now) {
   glass.setRect(capsule.getBoundingClientRect());
   glass.update(frameDt, time, stage.size, stage.project(baseWorld));
   stage.render();
+  if (!sceneShown) {
+    sceneShown = true;
+    canvas.classList.add('is-ready');
+  }
   requestAnimationFrame(frame);
 }
 
@@ -228,7 +233,11 @@ function layout() {
 }
 
 form.addEventListener('submit', submit);
-input.addEventListener('input', syncCapsuleWidth);
+input.addEventListener('input', () => {
+  syncCapsuleWidth();
+  // 边打字边把用到的字形下载好，提交时就不用等字体
+  if (input.value.trim()) fontsReady(input.value);
+});
 // 浏览器只让在用户手势里创建音频，第一次按键就建好，提交那一刻就不会卡
 window.addEventListener('pointerdown', unlock, { once: true });
 window.addEventListener('keydown', unlock, { once: true });
@@ -294,7 +303,7 @@ capsuleW = capsuleTarget;
 capsule.style.setProperty('--w', capsuleW.toFixed(2) + 'px');
 glass.setRect(capsule.getBoundingClientRect());
 glass.show();
-fontsReady('名字圣诞树 Merry Christmas ABC').then(layout);
+fontsReady('Merry Christmas ABC').then(layout);
 document.fonts.ready.then(layout);
 if (finePointer) input.focus();
 requestAnimationFrame(frame);

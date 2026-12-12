@@ -3,13 +3,6 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("../assets/fonts/ma-shan-zheng-chinese-simplified-400-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Ma Shan Zheng";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
   src: url("../assets/fonts/ma-shan-zheng-latin-400-normal.woff2") format("woff2");
   unicode-range: U+0020-007E;
 }
@@ -44,7 +37,7 @@ body {
 }
 
 body {
-  background: var(--ink);
+  background: var(--ink) url("../assets/img/sky.svg") center / cover no-repeat;
   color: #fff;
   overflow: hidden;
   font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
@@ -62,6 +55,13 @@ body {
   display: block;
   touch-action: none;
   cursor: grab;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+
+/* 场景画出第一帧后再淡入，加载期间由 CSS 星空垫底 */
+#stage.is-ready {
+  opacity: 1;
 }
 
 #stage.is-dragging {

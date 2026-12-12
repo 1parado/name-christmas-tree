@@ -5,14 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#050a16" />
     <title>名字圣诞树</title>
-    <link
-      rel="preload"
-      href="./assets/fonts/ma-shan-zheng-chinese-simplified-400-normal.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
+    <link rel="stylesheet" href="./css/fonts.css" />
     <link rel="stylesheet" href="./css/style.css" />
+    <!-- 提前把模块图里的文件并行拉下来，省掉一层层的发现等待 -->
+    <link rel="modulepreload" href="./src/main.js" />
+    <link rel="modulepreload" href="./src/stage.js" />
+    <link rel="modulepreload" href="./src/tree.js" />
+    <link rel="modulepreload" href="./src/glass.js" />
+    <link rel="modulepreload" href="./src/textures.js" />
+    <link rel="modulepreload" href="./src/audio.js" />
+    <link rel="modulepreload" href="./src/util.js" />
+    <link rel="modulepreload" href="./vendor/three/build/three.module.js" />
+    <link rel="modulepreload" href="./vendor/three/build/three.core.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/postprocessing/EffectComposer.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/postprocessing/RenderPass.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/postprocessing/ShaderPass.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/postprocessing/OutputPass.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/postprocessing/Pass.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/postprocessing/MaskPass.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/shaders/CopyShader.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js" />
+    <link rel="modulepreload" href="./vendor/three/examples/jsm/shaders/OutputShader.js" />
     <script type="importmap">
       {
         "imports": {
